@@ -57,7 +57,7 @@
 
         <h1 class="project-title">Autonomous Vehicle Software &amp; Tooling</h1>
         <p class="project-lead">
-          Software and autonomy systems engineering—including five subsystems built inside <strong>Wisconsin Autonomous’s SAE AutoDrive Challenge II</strong> organization repository alongside standalone hackathon tooling.
+          Software and autonomy systems engineering—including five subsystems built inside <strong>Wisconsin Autonomous’s SAE AutoDrive Challenge II</strong> organization repository, plus a hackathon tool and an autonomous PIT-maneuver simulation built as a CS 580 team project.
         </p>
 
         <div class="hero-actions" style="margin-top: 28px;">
@@ -242,6 +242,46 @@
             <span>OCR · LLM Pipeline</span>
           </div>
         </article>
+      </div>
+
+      <div class="wrap-flush platform-media-band reveal" style="border-top: 1px solid var(--border);">
+        <div class="platform-media-info arch-cell">
+          <div>
+            <div class="matrix-top">
+              <span class="matrix-tag">07 · Python · BeamNG.tech · MPC</span>
+              <span class="matrix-status">CS 580 Team Project</span>
+            </div>
+            <h2 class="matrix-title">Autonomous-PITMAN: PIT Maneuver &amp; Post-Impact Recovery</h2>
+            <p class="matrix-desc">
+              UW–Madison CS 580 team project with Nate Kujava and Sashvath Karthik. In BeamNG.tech, an autonomous police vehicle chases a target, lines up on its rear quarter, performs a PIT maneuver, and stabilizes inside the road afterward.
+            </p>
+            <p class="matrix-desc">
+              A finite-state controller (Chase → Line-Up → PIT → Recover) pairs a 20 Hz sampling-based planner with a speed-scheduled linear MPC. Across 30 simulated trials, MPC recovery raised PIT success from 33% to 87% over a PD baseline.
+            </p>
+          </div>
+          <div class="matrix-foot">
+            <a href="https://nathankujava.dev/Autonomous-PITMAN/" target="_blank" rel="noopener">Project Site ↗</a>
+            <a href="https://github.com/nkujava/Autonomous-PITMAN" target="_blank" rel="noopener">Code (GitHub) ↗</a>
+          </div>
+        </div>
+
+        <div class="platform-media-player">
+          <div class="hud-frame media-frame media-frame--wide">
+            <video
+              class="media-video"
+              style="aspect-ratio: 1280 / 498;"
+              src="media/pitman/pit-maneuver.mp4"
+              poster="media/pitman/pit-maneuver-poster.jpg"
+              autoplay
+              muted
+              loop
+              playsinline
+              controls
+              preload="metadata"
+              aria-label="In-car BeamNG.tech view of the autonomous police vehicle lining up beside the target car and performing a PIT maneuver"
+            ></video>
+          </div>
+        </div>
       </div>
 
       <div class="wrap-flush media-strip-2col reveal">
