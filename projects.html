@@ -256,7 +256,10 @@
               UW–Madison CS 580 team project with Nate Kujava and Sashvath Karthik. In BeamNG.tech, an autonomous police vehicle chases a target, lines up on its rear quarter, performs a PIT maneuver, and stabilizes inside the road afterward.
             </p>
             <p class="matrix-desc">
-              A finite-state controller (Chase → Line-Up → PIT → Recover) pairs a 20 Hz sampling-based planner with a speed-scheduled linear MPC. Across 30 simulated trials, MPC recovery raised PIT success from 33% to 87% over a PD baseline.
+              I built the PIT controller and MPC recovery: a speed-scheduled linear MPC with a steering-lag model, rated up to 100 mph, that stabilizes the car within the road edges after impact; the line-up closing window, which uses a 20 Hz receding-horizon planner to match speed on the target’s rear quarter; and road-aware side selection that waits instead of switching sides while the target weaves.
+            </p>
+            <p class="matrix-desc">
+              Across 30 simulated trials, MPC recovery raised PIT success from 33% to 87% over a PD baseline.
             </p>
           </div>
           <div class="matrix-foot">
