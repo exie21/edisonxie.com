@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mid-Level Behavior Planner — Edison Xie</title>
+  <meta
+    name="description"
+    content="C++ ROS 2 mid-level behavior planner for the Wisconsin Autonomous Chevy Bolt EUV platform: 20 Hz trajectory planning, stateful scene memory, ACC, lateral obstacle avoidance, and curve-speed preview."
+  />
+  <link rel="canonical" href="https://edisonxie.com/projects/behavior-planner.html" />
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- KaTeX for Engineering Equations -->
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"
+    crossorigin="anonymous"
+  />
+  <script
+    defer
+    src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"
+    crossorigin="anonymous"
+  ></script>
+  <script
+    defer
+    src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    crossorigin="anonymous"
+    onload="renderMathInElement(document.body, { delimiters: [{left: '\\[', right: '\\]', display: true}, {left: '\\(', right: '\\)', display: false}] });"
+  ></script>
+
+  <link rel="stylesheet" href="../styles/main.css" />
+  <link rel="stylesheet" href="../styles/project.css" />
+
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "headline": "Mid-Level Behavior Planner for Autonomous Driving",
+      "description": "C++ ROS 2 mid-level behavior planner converting route guidance, vehicle localization, and perception into reference trajectories for low-level MPC at 20 Hz.",
+      "url": "https://edisonxie.com/projects/behavior-planner.html",
+      "author": {
+        "@type": "Person",
+        "name": "Edison Xie",
+        "url": "https://edisonxie.com"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="scroll-rail" aria-hidden="true">
+    <div id="scroll-bar" class="scroll-rail-bar"></div>
+  </div>
+  <div id="cursor-field" class="cursor-field" aria-hidden="true"></div>
+
+  <!-- Header -->
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="../index.html" class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>Edison Xie</span>
+      </a>
+
+      <nav class="nav" aria-label="Primary">
+        <a href="../index.html" class="nav-link">Home</a>
+        <a href="../experience.html" class="nav-link">Experience</a>
+        <a href="../education.html" class="nav-link">Education</a>
+        <a href="../projects.html" class="nav-link">Projects</a>
+        <a href="../reports.html" class="nav-link">Reports</a>
+        <a href="../projects.html" class="nav-cta btn-sharp"><span>← All Projects</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="hairline-bg">
+    <!-- Hero -->
+    <section class="project-hero">
+      <div class="wrap project-hero-inner">
+        <div class="breadcrumb">
+          <a href="../index.html">edisonxie.com</a>
+          <span>/</span>
+          <a href="../projects.html">Projects</a>
+          <span>/</span>
+          <span>Mid-Level Behavior Planner</span>
+        </div>
+
+        <h1 class="project-title">Mid-Level Behavior Planner for Autonomous Driving</h1>
+
+        <p class="project-lead">
+          Developed for <strong>Wisconsin Autonomous’s SAE AutoDrive Challenge II</strong> competition vehicle (Chevy Bolt EUV), this <strong>C++ ROS 2</strong> mid-level planner converts route guidance, vehicle localization, and perception into a reference trajectory for model predictive control (MPC). At a nominal <strong>20 Hz</strong>, the planner decides when to cruise, slow down, stop, follow a lead vehicle, or shift laterally around an obstacle—combining state machines for traffic rules and perception dropouts with bounded optimization over speed and lateral-offset candidates.
+        </p>
+
+        <div class="hero-actions">
+          <a href="#architecture" class="btn-primary">System Architecture</a>
+          <a href="#scenarios" class="btn-sharp"><span>Interactive Figures →</span></a>
+        </div>
+      </div>
+
+      <div class="spec-strip">
+        <div class="wrap-flush spec-grid-4">
+          <div class="spec-cell arch-cell">
+            <div class="spec-k">Nominal Cadence</div>
+            <div class="spec-v">20 Hz (50 ms)</div>
+            <div class="spec-sub">Real-time planning timer</div>
+          </div>
+          <div class="spec-cell arch-cell">
+            <div class="spec-k">Scoring Horizon</div>
+            <div class="spec-v">3.0 s (15 × 0.2 s)</div>
+            <div class="spec-sub">5-candidate longitudinal search</div>
+          </div>
+          <div class="spec-cell arch-cell">
+            <div class="spec-k">Trajectory Output</div>
+            <div class="spec-v">Continuous Horizon</div>
+            <div class="spec-sub">Smooth path &amp; speed samples</div>
+          </div>
+          <div class="spec-cell arch-cell">
+            <div class="spec-k">Verification</div>
+            <div class="spec-v">Sim &amp; On-Vehicle</div>
+            <div class="spec-sub">Closed-loop replay &amp; track runs</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Technical Documentation -->
+    <div class="wrap-flush doc-layout">
+      <!-- Sticky TOC -->
+      <aside class="doc-sidebar">
+        <div class="doc-toc">
+          <div class="toc-title">Technical Index</div>
+          <ul class="toc-list">
+            <li><a href="#architecture" class="toc-link active">01 · System Architecture</a></li>
+            <li><a href="#route-scene" class="toc-link">02 · Route &amp; Scene Memory</a></li>
+            <li><a href="#longitudinal" class="toc-link">03 · Longitudinal &amp; ACC</a></li>
+            <li><a href="#lateral" class="toc-link">04 · Lateral Avoidance</a></li>
+            <li><a href="#scenarios" class="toc-link">05 · Curve &amp; Trajectory</a></li>
+            <li><a href="#validation" class="toc-link">06 · Validation &amp; Replay</a></li>
+          </ul>
+        </div>
+      </aside>
+
+      <div class="doc-main">
+        <!-- 01 System Architecture -->
+        <section id="architecture" class="doc-section">
+          <div class="section-kicker">01 / System Architecture</div>
+          <h2 class="doc-h2">Three-Scale Autonomy Stack</h2>
+
+          <p class="doc-p">
+            The autonomy stack makes decisions at three scales. The <strong>high planner</strong> uses A* on an HD-map waypoint graph to choose a route. The <strong>midplanner</strong> turns that route into near-term driving behavior and a reference trajectory with position, heading, speed, curvature, and relative time. The downstream <strong>low-level MPC</strong> tracks that trajectory using the current vehicle state and publishes throttle, brake, and steering commands.
+          </p>
+
+          <!-- Interactive Left-to-Right Data-Flow Schematic -->
+          <div class="figure-shell">
+            <div class="figure-bar">
+              <span class="figure-label">Figure 01 · C++ ROS 2 Midplanner Data Flow (20 Hz)</span>
+              <span class="section-note" style="font-size: 11px;">Click any block to inspect stage</span>
+            </div>
+
+            <div class="figure-canvas-wrap">
+              <svg viewBox="0 0 980 390" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Left-to-right data flow architecture of the C++ ROS 2 mid-level behavior planner">
+                <defs>
+                  <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#8B94A5"/>
+                  </marker>
+                  <marker id="arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#7DD3FC"/>
+                  </marker>
+                </defs>
+
+                <!-- Midplanner Boundary Box -->
+                <rect x="218" y="16" width="538" height="332" stroke="rgba(125,211,252,0.35)" stroke-dasharray="5 4" fill="rgba(16,20,28,0.55)"/>
+                <text x="232" y="38" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="11" letter-spacing="1.2">C++ ROS 2 MIDPLANNER · NOMINAL 20 HZ</text>
+
+                <!-- Left Input Nodes -->
+                <g id="node-globalroute" class="df-node" data-node="globalroute">
+                  <rect x="16" y="60" width="166" height="58" stroke="rgba(125,211,252,0.55)" fill="#0B0D12"/>
+                  <text x="99" y="84" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">High Planner (A*)</text>
+                  <text x="99" y="101" text-anchor="middle" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="9.5">Route Waypoints</text>
+                </g>
+
+                <g class="df-node" data-node="loc">
+                  <rect x="16" y="158" width="166" height="52" stroke="rgba(255,255,255,0.25)" fill="#0B0D12"/>
+                  <text x="99" y="179" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Localization + Health</text>
+                  <text x="99" y="196" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">Ego Pose &amp; GNSS Trust</text>
+                </g>
+
+                <g class="df-node" data-node="perc">
+                  <rect x="16" y="228" width="166" height="52" stroke="rgba(255,255,255,0.25)" fill="#0B0D12"/>
+                  <text x="99" y="249" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Object &amp; Stopbar</text>
+                  <text x="99" y="266" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">Detections &amp; Stop Line</text>
+                </g>
+
+                <g class="df-node" data-node="lanes">
+                  <rect x="16" y="294" width="166" height="46" stroke="rgba(255,255,255,0.25)" fill="#0B0D12"/>
+                  <text x="99" y="313" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Lane Lines</text>
+                  <text x="99" y="328" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">Lane Geometry Bounds</text>
+                </g>
+
+                <!-- Midplanner Internal Nodes -->
+                <g class="df-node" data-node="selector">
+                  <rect x="236" y="60" width="152" height="62" stroke="rgba(255,255,255,0.28)" fill="#10141C"/>
+                  <text x="312" y="84" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Route Tracker</text>
+                  <text x="312" y="100" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">Projection &amp; Progress</text>
+                </g>
+
+                <g class="df-node" data-node="scene">
+                  <rect x="236" y="176" width="152" height="62" stroke="rgba(255,255,255,0.28)" fill="#10141C"/>
+                  <text x="312" y="200" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Scene Encoder</text>
+                  <text x="312" y="216" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">&amp; Dropout Memory</text>
+                </g>
+
+                <g class="df-node" data-node="bounds">
+                  <rect x="236" y="268" width="152" height="58" stroke="rgba(255,255,255,0.28)" fill="#10141C"/>
+                  <text x="312" y="291" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Lane Bounds</text>
+                  <text x="312" y="307" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">Virtual + Visual Fusion</text>
+                </g>
+
+                <g class="df-node" data-node="constraints">
+                  <rect x="424" y="156" width="146" height="72" stroke="rgba(255,255,255,0.28)" fill="#10141C"/>
+                  <text x="497" y="180" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Constraints</text>
+                  <text x="497" y="196" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">Stops · Speed Caps</text>
+                  <text x="497" y="211" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">Bounds · Optional ACC</text>
+                </g>
+
+                <g class="df-node" data-node="search">
+                  <rect x="424" y="254" width="146" height="62" stroke="rgba(125,211,252,0.45)" fill="#10141C"/>
+                  <text x="497" y="278" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Candidate Search</text>
+                  <text x="497" y="294" text-anchor="middle" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="9">Speed + Lateral Offset</text>
+                </g>
+
+                <g class="df-node" data-node="curve">
+                  <rect x="598" y="176" width="142" height="58" stroke="rgba(255,255,255,0.28)" fill="#10141C"/>
+                  <text x="669" y="199" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Curve-Speed Cap</text>
+                  <text x="669" y="215" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">&amp; Rate Limiter</text>
+                </g>
+
+                <g class="df-node" data-node="builder">
+                  <rect x="598" y="70" width="142" height="72" stroke="rgba(125,211,252,0.6)" fill="#10141C"/>
+                  <text x="669" y="94" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Trajectory Builder</text>
+                  <text x="669" y="110" text-anchor="middle" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="9">Smoothstep + Blending</text>
+                  <text x="669" y="125" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">+ Debug Markers</text>
+                </g>
+
+                <!-- Right Downstream Nodes -->
+                <g class="df-node" data-node="mpc">
+                  <rect x="794" y="76" width="168" height="62" stroke="rgba(255,255,255,0.35)" fill="#0B0D12"/>
+                  <text x="878" y="100" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Low-Level MPC</text>
+                  <text x="878" y="116" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9">Acados Optimizer</text>
+                </g>
+
+                <g class="df-node" data-node="mpc">
+                  <rect x="794" y="182" width="168" height="58" stroke="rgba(220,38,38,0.55)" fill="#0B0D12"/>
+                  <text x="878" y="205" text-anchor="middle" fill="#F3F5F8" font-family="JetBrains Mono, monospace" font-size="10.5">Vehicle / Sim Plant</text>
+                  <text x="878" y="221" text-anchor="middle" fill="#FCA5A5" font-family="JetBrains Mono, monospace" font-size="9">Throttle / Brake / Steer</text>
+                </g>
+
+                <!-- Data-Flow Edges -->
+                <path id="edge-globalroute" d="M 182 89 L 234 89" stroke="#7DD3FC" stroke-width="1.8" marker-end="url(#arr-cyan)"/>
+                <path d="M 182 178 L 234 108" stroke="#8B94A5" stroke-width="1.2" marker-end="url(#arr)"/>
+                <path d="M 182 190 L 422 190" stroke="#8B94A5" stroke-width="1.2" marker-end="url(#arr)"/>
+                <path d="M 182 254 L 234 216" stroke="#8B94A5" stroke-width="1.2" marker-end="url(#arr)"/>
+                <path d="M 182 316 L 234 300" stroke="#8B94A5" stroke-width="1.2" marker-end="url(#arr)"/>
+
+                <!-- Internal Flows -->
+                <path d="M 312 122 L 312 174" stroke="#8B94A5" stroke-width="1.2" marker-end="url(#arr)"/>
+                <path d="M 388 92 L 596 92" stroke="#8B94A5" stroke-width="1.2" marker-end="url(#arr)"/>
+                <path d="M 388 206 L 422 196" stroke="#8B94A5" stroke-width="1.2" marker-end="url(#arr)"/>
+                <path d="M 388 292 L 422 212" stroke="#8B94A5" stroke-width="1.2" marker-end="url(#arr)"/>
+                <path d="M 497 228 L 497 252" stroke="#7DD3FC" stroke-width="1.4" marker-end="url(#arr-cyan)"/>
+                <path d="M 570 284 L 669 284 L 669 236" stroke="#7DD3FC" stroke-width="1.4" marker-end="url(#arr-cyan)"/>
+                <path d="M 669 176 L 669 144" stroke="#7DD3FC" stroke-width="1.4" marker-end="url(#arr-cyan)"/>
+
+                <!-- Previous path feedback (dashed) -->
+                <path d="M 598 118 L 497 118 L 497 154" stroke="#7DD3FC" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arr-cyan)"/>
+
+                <!-- Output to MPC & Plant -->
+                <path d="M 740 106 L 792 106" stroke="#7DD3FC" stroke-width="1.8" marker-end="url(#arr-cyan)"/>
+                <text x="766" y="96" text-anchor="middle" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="8.5">Trajectory</text>
+                <path d="M 878 138 L 878 180" stroke="#8B94A5" stroke-width="1.4" marker-end="url(#arr)"/>
+
+                <!-- Vehicle motion feedback (dashed bottom loop) -->
+                <path d="M 878 240 L 878 368 L 99 368 L 99 212" stroke="rgba(255,255,255,0.28)" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#arr)"/>
+                <text x="490" y="362" text-anchor="middle" fill="#8B94A5" font-family="JetBrains Mono, monospace" font-size="9.5">Vehicle motion &amp; ego state feedback</text>
+              </svg>
+            </div>
+
+            <div class="figure-caption">
+              <span id="df-inspector" class="figure-readout">Active Route Source: High-level A* route guidance. Click any block to inspect its role.</span>
+              <span>Solid = current-cycle data · Dashed = feedback</span>
+            </div>
+          </div>
+
+          <h3 class="doc-h3">System Signals &amp; Data Flow</h3>
+          <p class="doc-p">
+            Each 20 Hz cycle, the planner snapshots the latest routing, localization, and perception inputs once ego localization initializes, then outputs a kinematic trajectory for low-level MPC tracking.
+          </p>
+
+          <div class="table-wrap">
+            <table class="ros-table">
+              <thead>
+                <tr>
+                  <th>Signal</th>
+                  <th>Planner Use</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>High-level route</td>
+                  <td>Global A* route waypoints (latitude, longitude, and heading)</td>
+                </tr>
+                <tr>
+                  <td>Ego localization</td>
+                  <td>Local position, heading, speed, and geographic origin</td>
+                </tr>
+                <tr>
+                  <td>Object detections</td>
+                  <td>Classified road users, obstacles, and ego-relative positions</td>
+                </tr>
+                <tr>
+                  <td>Stop line</td>
+                  <td>Measured distance used for red-light and stop-line braking</td>
+                </tr>
+                <tr>
+                  <td>Lane geometry</td>
+                  <td>Detected lane boundaries used to bound lateral obstacle avoidance</td>
+                </tr>
+                <tr>
+                  <td>Localization health</td>
+                  <td>GNSS confidence indicator for map-bound trust and dead-reckoning fallback</td>
+                </tr>
+                <tr>
+                  <td>Planner output</td>
+                  <td>Position, heading, speed, curvature, and timestamp reference trajectory for MPC</td>
+                </tr>
+                <tr>
+                  <td>Controller output</td>
+                  <td>Downstream throttle, brake, and steering actuation commands</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 02 Route Geometry & Scene Interpretation -->
+        <section id="route-scene" class="doc-section">
+          <div class="section-kicker">02 / Route &amp; Scene Memory</div>
+          <h2 class="doc-h2">Coordinate Projection &amp; Perception Persistence</h2>
+
+          <h3 class="doc-h3">Geographic Route to Local Coordinates</h3>
+          <p class="doc-p">
+            The planner converts waypoint latitude \(\phi\), longitude \(\lambda\), and compass heading \(\theta\) into a local east–north frame using the localization origin \((\phi_0, \lambda_0)\), where angles are in radians and \(R = 6{,}371{,}000\,\mathrm{m}\):
+          </p>
+
+          <div class="math-block">
+            \[
+            x = R(\lambda - \lambda_0)\cos\phi_0,\qquad
+            y = R(\phi - \phi_0),\qquad
+            \psi = \operatorname{wrap}\!\left(\frac{\pi}{2} - \theta\right)
+            \]
+          </div>
+
+          <p class="doc-p">
+            At initialization, the planner snaps to a nearby waypoint favoring a heading match within a distance tolerance, then advances the route index whenever the next waypoint becomes closer than the current one. That index anchors both the curve preview and reference trajectory.
+          </p>
+
+          <h3 class="doc-h3">Perception to Constraints &amp; Dropout Memory</h3>
+          <p class="doc-p">
+            The perception encoder evaluates detected object classes against forward and lateral corridor thresholds: red lights require both a relevant detection and a valid stop-bar distance; pedestrians, deer, and unknown corridor objects generate stop constraints; barricades are checked against the active route corridor; barrels, cones, and tubes drive lateral avoidance; and speed-limit signs update both cruise targets and hard speed caps.
+          </p>
+
+          <p class="doc-p">
+            To survive flickering perception, the scene memory stores selected detections in local map coordinates \(p_{\rm remembered}\) and projects them back into the current ego frame as the vehicle moves:
+          </p>
+
+          <div class="math-block">
+            \[
+            p_{\rm remembered} = p_e + R(\psi)z,\qquad
+            z_{\rm now} = R(\psi_{\rm now})^\top \bigl(p_{\rm remembered} - p_{e,\rm now}\bigr)
+            \]
+          </div>
+
+          <p class="doc-p">
+            Confirmation counts, latches, hold timers, and cooldowns stabilize state transitions. Stop-sign holds start once ego is nearly stationary and last <strong>2 s</strong>; pedestrian and deer stops apply a wider clearance zone before resuming; barricade stops persist across dropouts and clear if a reroute removes the barricade from the corridor; and observed speed limits persist until a new limit or route change.
+          </p>
+        </section>
+
+        <!-- 03 Longitudinal Planning -->
+        <section id="longitudinal" class="doc-section">
+          <div class="section-kicker">03 / Longitudinal Planning</div>
+          <h2 class="doc-h2">Five-Candidate Speed Search, Stopping &amp; ACC</h2>
+
+          <p class="doc-p">
+            Each <strong>50 ms</strong> cycle, the planner scores five target speeds centered around the previous winning speed, expanding its search span when the winner hits an edge and shrinking at the center. Over its <strong>3.0 s</strong> scoring horizon (\(15 \times 0.2\,\mathrm{s}\)), each candidate speed \(v\) yields estimated progress \(\hat s\), acceleration \(\hat a\), and jerk proxy \(\hat j\):
+          </p>
+
+          <div class="math-block">
+            \[
+            \hat s = \frac{v_{\rm ego} + v}{2}T,\qquad
+            \hat a = \frac{v - v_{\rm ego}}{T},\qquad
+            \hat j = \frac{\hat a}{\Delta t}
+            \]
+          </div>
+
+          <div class="math-block">
+            \[
+            \begin{aligned}
+            J_{\rm long} = {} & w_v(v - v_{\rm ref})^2 + w_a\hat a^2 + w_j\hat j^2 \\
+            & + w_t(v - v_{\rm ref})^2 + w_g(s_{\rm ref} - s)^2 \\
+            & + \mathbb{1}_{\rm stop\ distance}\left[w_p(s_{\rm ref} - s)^2 + w_o\max(0, s - s_{\rm ref})^2\right]
+            \end{aligned}
+            \]
+          </div>
+
+          <h3 class="doc-h3">Stopping Feasibility &amp; Speed-Limit Mapping</h3>
+          <p class="doc-p">
+            For distance-based stops, the planner subtracts a margin \(d_{\rm margin}\) and applies constant-deceleration kinematics to cap candidate speed and compute required deceleration—while an emergency-stop check adds speed/distance guards, hysteresis thresholds, and multi-cycle confirmation:
+          </p>
+
+          <div class="math-block">
+            \[
+            s_{\rm stop} = \max(0, d_{\rm measured} - d_{\rm margin}),\qquad
+            v_{\rm stop,cap} = \sqrt{2a_{\rm limit}d},\qquad
+            a_{\rm required} = \frac{v_{\rm ego}^2}{2d}
+            \]
+          </div>
+
+          <p class="doc-p">
+            Posted speed-limit signs \(L\) (mph) set a hard cap of \(0.44704L\,\mathrm{m/s}\) and an interpolated reference target \(0.44704\max(0, L - \Delta L)\,\mathrm{m/s}\)—mapping <strong>15 mph → 12.5 mph</strong> and <strong>25 mph → 20 mph</strong> references in the shipped profile before downstream constraints apply.
+          </p>
+
+          <h3 class="doc-h3">Optional Adaptive Cruise Control (ACC)</h3>
+          <p class="doc-p">
+            When enabled, ACC selects the nearest eligible lead vehicle in the route corridor, smooths the measured gap \(\bar d\), estimates relative closing rate \(v_{\rm closing}\), and computes a following speed cap using nominal spacing \(d_0 = 3\,\mathrm{m}\) and headway \(\tau = 1.8\,\mathrm{s}\) with hysteresis between stop and release gaps:
+          </p>
+
+          <div class="math-block">
+            \[
+            d_{\rm desired} = d_0 + \tau v_{\rm ego},\qquad
+            v_{\rm closing} = \max(0, -\dot{\bar d}),\qquad
+            v_{\rm ACC} = \operatorname{clip}\!\left(\hat v_{\rm lead} + k_d(\bar d - d_{\rm desired}) - k_c v_{\rm closing},\, 0,\, v_{\rm cruise}\right)
+            \]
+          </div>
+        </section>
+
+        <!-- 04 Lateral Avoidance -->
+        <section id="lateral" class="doc-section">
+          <div class="section-kicker">04 / Lateral Avoidance</div>
+          <h2 class="doc-h2">Lane Boundary Fusion &amp; Lateral Offset Optimization</h2>
+
+          <p class="doc-p">
+            The lane boundary manager filters detected lines by point count, forward span, and heading agreement, projecting them onto the route preview. When visual lane lines drop out, a trusted route-based virtual corridor supplies bounds; hybrid mode fuses overlapping intervals and subtracts vehicle half-width and crossing margins.
+          </p>
+
+          <p class="doc-p">
+            The lateral optimizer samples signed offsets \(d\) (positive left), rejecting any candidate outside \([d_{\min}, d_{\max}]\) or violating minimum obstacle clearance \(c_{\min}\), and scores feasible offsets against clearance, shift magnitude, cycle continuity, and target hint alignment—falling back to a full stop if a blocking obstacle leaves no feasible offset:
+          </p>
+
+          <div class="math-block">
+            \[
+            m = |d - d_{\rm obstacle}| - c_{\min},\qquad
+            d_{\min} \le d \le d_{\max},\qquad m \ge 0
+            \]
+          </div>
+
+          <div class="math-block">
+            \[
+            J_{\rm lat}(d) = \frac{w_c}{m + 0.05} + w_e d^2 + w_s(d - d_{\rm prev})^2 + w_g(d - d_{\rm hint})^2 + J_{\rm side}
+            \]
+          </div>
+        </section>
+
+        <!-- 05 Curve Speed & Interactive Scenarios -->
+        <section id="scenarios" class="doc-section">
+          <div class="section-kicker">05 / Curve Preview &amp; Trajectory Generation</div>
+          <h2 class="doc-h2">Smoothstep Shifting &amp; Curvature Speed Limits</h2>
+
+          <p class="doc-p">
+            The curve preview scans up to <strong>16 segments</strong> or <strong>10 m</strong> of accumulated route distance, bounding speed via lateral acceleration \(a_{y,\max} = 1.4\,\mathrm{m/s^2}\). For instance, a <strong>10 m radius</strong> turn yields a theoretical cap of <strong>3.74 m/s (~8.4 mph)</strong> before applying the per-cycle rate limiter.
+          </p>
+
+          <div class="math-block">
+            \[
+            |\kappa_i| \approx \frac{|\operatorname{wrap}(\psi_{i+1} - \psi_i)|}{\|p_{i+1} - p_i\|},\qquad
+            a_y = v^2|\kappa|,\qquad
+            v_{\rm curve} = \sqrt{\frac{a_{y,\max}}{|\kappa_{\rm peak}|}}
+            \]
+          </div>
+
+          <p class="doc-p">
+            The trajectory builder samples <strong>30 points</strong> at <strong>0.5 m</strong> arc-length spacing, ramps the selected lateral offset \(d^*\) over \(L_{\rm shift} = 8\,\mathrm{m}\) via a cubic smoothstep, smooths interior XY points while preserving endpoints, and assigns stop-ramp speeds and relative timestamps with a \(0.5\,\mathrm{m/s}\) floor:
+          </p>
+
+          <div class="math-block">
+            \[
+            u = \operatorname{clip}(s / L_{\rm shift}, 0, 1),\qquad
+            p(s) = r(s) + d^*(3u^2 - 2u^3)\begin{bmatrix}-\sin\psi(s)\\ \cos\psi(s)\end{bmatrix}
+            \]
+          </div>
+
+          <div class="math-block">
+            \[
+            v_i = v_{\rm cmd}\left(1 - \frac{i}{M - 1}\right) \text{ (during stop)},\qquad
+            t_i = t_{i-1} + \frac{\|p_i - p_{i-1}\|}{\max\!\left(0.5,\, \tfrac{v_i + v_{i-1}}{2}\right)}
+            \]
+          </div>
+
+          <!-- Interactive Second Figure: Barrel Avoidance + Curve Speed Plot -->
+          <div class="figure-shell">
+            <div class="figure-bar">
+              <span class="figure-label">Figure 02 · Interactive Barrel Avoidance &amp; Curve-Speed Preview</span>
+              <div class="figure-controls">
+                <label class="range-control">
+                  <span>Barrel offset</span>
+                  <input id="barrel-offset-slider" type="range" min="-0.9" max="0.9" step="0.05" value="0.20" />
+                </label>
+                <label class="range-control">
+                  <span>Curve R (m)</span>
+                  <input id="curve-radius-slider" type="range" min="6" max="24" step="1" value="10" />
+                </label>
+              </div>
+            </div>
+
+            <div class="dual-figure-grid">
+              <div class="dual-figure-pane">
+                <div class="pane-title">Top-Down Barrel Scenario (L_shift = 8 m)</div>
+                <svg id="barrel-svg" viewBox="0 0 430 255" xmlns="http://www.w3.org/2000/svg"></svg>
+                <div id="barrel-readout" class="figure-readout" style="margin-top: 8px;"></div>
+              </div>
+
+              <div class="dual-figure-pane">
+                <div class="pane-title">Curve Speed Profile (ay_max = 1.4 m/s²)</div>
+                <svg id="curve-svg" viewBox="0 0 430 255" xmlns="http://www.w3.org/2000/svg"></svg>
+                <div id="curve-readout" class="figure-readout" style="margin-top: 8px;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 06 Validation & Replay -->
+        <section id="validation" class="doc-section">
+          <div class="section-kicker">06 / Validation &amp; Demonstrations</div>
+          <h2 class="doc-h2">Simulation Replay &amp; Track Testing</h2>
+
+          <p class="doc-p">
+            Validated across closed-loop Project Chrono simulation, ROS bag replay, and proving-ground testing on Wisconsin Autonomous’s Chevy Bolt EUV—covering curve speed adaptation, lead-vehicle following, traffic-light and stop-sign persistence across sensor dropouts, construction-barrel lateral avoidance, and GNSS-degraded fallback behavior.
+          </p>
+
+          <div class="demo-media-grid">
+            <div class="hud-frame media-frame media-frame--square">
+              <video
+                class="media-video"
+                src="../media/behavior-planner/bolt-autonomous-drive.mp4"
+                poster="../media/behavior-planner/bolt-autonomous-poster.jpg"
+                autoplay
+                muted
+                loop
+                playsinline
+                controls
+                aria-label="In-car footage of the Chevy Bolt EUV navigating autonomously at night"
+              ></video>
+              <div class="media-caption-bar">
+                <span><strong>WA AutoDrive II · Bolt EUV</strong> · Track Run</span>
+                <span>Night Autonomous Test</span>
+              </div>
+            </div>
+
+            <div class="hud-frame media-frame media-frame--wide">
+              <video
+                class="media-video"
+                src="../media/hmi/hmi-3d-sim.mp4?v=2"
+                poster="../media/hmi/hmi-3d-poster.jpg?v=2"
+                autoplay
+                muted
+                loop
+                playsinline
+                controls
+                aria-label="HMI 3D visualization rendering ego pose and surrounding tracked objects"
+              ></video>
+              <div class="media-caption-bar">
+                <span><strong>Android Auto HMI</strong> · Live Track View</span>
+                <span>Perception &amp; Signals</span>
+              </div>
+            </div>
+
+            <figure class="hud-frame media-frame media-frame--photo demo-media-wide" style="margin: 0;">
+              <img
+                class="media-photo"
+                src="../media/behavior-planner/trackside-barrels.jpg"
+                alt="Trackside observation of the autonomous vehicle approaching orange construction barrels during obstacle-avoidance testing"
+                loading="lazy"
+              />
+              <figcaption class="media-caption-bar">
+                <span><strong>Proving Ground Run</strong> · Barrel Avoidance Zone</span>
+                <span>Trackside Telemetry Capture</span>
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>Edison Xie</span>
+        </div>
+        <div class="telemetry-sub">Mid-Level Behavior Planner · Wisconsin Autonomous · UW–Madison</div>
+      </div>
+
+      <div class="footer-links">
+        <a href="mailto:ejxie@wisc.edu">ejxie@wisc.edu</a>
+        <a href="../index.html">Home</a>
+        <a href="../projects.html">Projects</a>
+        <a href="https://www.linkedin.com/in/exie21" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
+        <a href="https://github.com/exie21" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../js/motion.js" defer></script>
+  <script src="../js/planner-diagrams.js" defer></script>
+</body>
+</html>
